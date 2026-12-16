@@ -16,8 +16,8 @@ def _chunk_b_reference(
     global_min = 2
     max_edit = 2
 
-    region_kmers = [sequence[i:i + kmer] for i in range(len(sequence) - kmer)]
-    kmers_list_local = region_kmers[array.start - 1:array.end - kmer]
+    segment = sequence[array.start - 1:array.end]
+    kmers_list_local = [segment[i:i + kmer] for i in range(len(segment) - kmer + 1)]
     if not kmers_list_local:
         return []
 
@@ -76,3 +76,9 @@ def test_chunk_b_matches_reference_randomized() -> None:
         expected = _chunk_b_reference(sequence, array, max_repeat=1000, min_repeat=7, kmer=10)
 
         assert _snapshot(got) == _snapshot(expected)
+
+
+def test_chunk_b_includes_last_kmer_in_array() -> None:
+    array = ArrayBreaks(start=2, end=7, seqID="seq", numID=1)
+    result = chunk_b_collapse_kmers("taaccaat", array, max_repeat=1000, min_repeat=1, kmer=2)
+    assert _snapshot(result) == [(["aa"], 2, [2, 6])]

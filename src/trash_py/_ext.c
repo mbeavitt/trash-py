@@ -363,10 +363,10 @@ static PyObject *seq_win_score_int_impl(PyObject *self, PyObject *args) {
     const char *sequence = PyBytes_AS_STRING(seq_bytes);
 
     Py_ssize_t i_start = start - 1;
-    Py_ssize_t i_end_excl = end - (Py_ssize_t)kmer;
+    Py_ssize_t i_end_excl = end - (Py_ssize_t)kmer + 1;
     Py_ssize_t n_kmers = i_end_excl - i_start;
 
-    if (i_start < 0 || i_end_excl + (Py_ssize_t)kmer - 1 > seq_len) {
+    if (i_start < 0 || end > seq_len) {
         Py_DECREF(seq_bytes);
         PyErr_SetString(PyExc_ValueError, "window extends outside sequence bounds");
         return NULL;
@@ -777,7 +777,7 @@ static PyObject *window_compare_scores(PyObject *self, PyObject *args) {
     }
 
     Py_ssize_t sequence_len = PyBytes_GET_SIZE(sequence_bytes);
-    Py_ssize_t n_kmers = sequence_len - (Py_ssize_t)kmer;
+    Py_ssize_t n_kmers = sequence_len - (Py_ssize_t)kmer + 1;
     if (n_kmers < 0) n_kmers = 0;
     if (n_kmers > INT32_MAX) {
         Py_DECREF(sequence_bytes);

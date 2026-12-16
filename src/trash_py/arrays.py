@@ -206,7 +206,7 @@ def chunk_b_collapse_kmers(
 
     kmers_list_local = [
         sequence[i:i + kmer]
-        for i in range(array.start - 1, array.end - kmer)
+        for i in range(array.start - 1, array.end - kmer + 1)
     ]
     if not kmers_list_local:
         return []
