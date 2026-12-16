@@ -606,10 +606,8 @@ def handle_edge_repeat(
     and appends new repeats just outside the adjusted edge when there's
     enough similarity.
 
-    Mirrors R's per-branch arithmetic quirks — notably the R code indexes
-    `sequence_vector` with *absolute* positions (no `- svs + 1` shift)
-    when scoring newly-added repeats' `score` column, but uses relative
-    indexing for their `score_template`. Both are reproduced verbatim.
+    Repeat coordinates are 1-based on the chromosome. Subtract the
+    chunk offset before indexing sequence_vector for either score.
     """
     potential_seq_width = 1.2
     if len(rows) < 2:
@@ -697,12 +695,10 @@ def handle_edge_repeat(
                 new_row = dict(table[lrid])
                 new_row["start"] = table[lrid]["start"] - best_new_start - 1
                 new_row["end"] = table[lrid]["start"] - 1
-                # R line 79: absolute-position indexing (apparent bug — matched for parity).
-                sub_new_abs = sequence_vector[max(new_row["start"], 1) - 1:new_row["end"]] if new_row["start"] <= L else ""
-                new_row["score"] = score_row(table[lrid]["representative"], sub_new_abs)
+                sub_l_new = abs_slice(new_row["start"] - svs + 1, new_row["end"] - svs + 1)
+                new_row["score"] = score_row(table[lrid]["representative"], sub_l_new)
                 if template_sequence:
-                    sub_new_rel = abs_slice(new_row["start"] - svs + 1, new_row["end"] - svs + 1)
-                    new_row["score_template"] = score_row(template_sequence, sub_new_rel)
+                    new_row["score_template"] = score_row(template_sequence, sub_l_new)
                 table.append(new_row)
                 left_edges[i_e] = new_row["start"]
 
@@ -752,9 +748,6 @@ def handle_edge_repeat(
                 new_row = dict(table[rrid])
                 new_row["start"] = table[rrid]["end"] + 1
                 new_row["end"] = table[rrid]["end"] + best_new_end + 1
-                # R lines 144 / 175: score uses *relative* indexing on the
-                # right side (unlike the left-side bug on line 79). Matches
-                # R's inconsistency verbatim.
                 sub_r_new = abs_slice(new_row["start"] - svs + 1, new_row["end"] - svs + 1)
                 if strand_r == "+":
                     new_row["score"] = score_row(table[rrid]["representative"], sub_r_new)

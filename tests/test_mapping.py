@@ -61,3 +61,22 @@ def test_overlaps_match_rescanning():
                 })
             expected = _resolve_by_rescanning(rows, threshold)
             assert mapping.handle_overlaps(rows, threshold) == expected
+
+
+def test_new_left_repeat_score_is_independent_of_chunk_offset():
+    rep = "acgttccggttgcatgcatt"
+    chunk = "n" * 10 + rep * 3 + "n" * 10
+    for offset in (0, 5, 1000):
+        rows = [
+            {
+                "seqID": "chr1", "arrayID": 1, "class": "test", "strand": "+",
+                "start": offset + start, "end": offset + start + 19, "width": 20,
+                "score": 0, "score_template": 0, "eval": 0, "representative": rep,
+            }
+            for start in (31, 51)
+        ]
+        result = mapping.handle_edge_repeat(rows, chunk, offset, template_sequence=rep)
+        left = min(result, key=lambda row: row["start"])
+        assert (left["start"] - offset, left["end"] - offset) == (10, 29)
+        # The extra leading n and missing final t cost two edits in 20 bases.
+        assert left["score"] == left["score_template"] == 10.0
