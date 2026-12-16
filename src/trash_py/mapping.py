@@ -658,10 +658,20 @@ def handle_edge_repeat(
             return ""
         return sequence_vector[start - 1:end]
 
-    def score_row(rep: str, seq: str) -> float:
+    def divergence(rep: str, seq: str) -> float:
         if rep == "" or seq == "":
             return 0.0
         return _adist(rep, seq) / len(rep) * 100
+
+    def score_row(row: RepeatRow, seq: str) -> None:
+        rep = row["representative"]
+        template = template_sequence
+        if row["strand"] == "-":
+            rep = rev_comp_string(rep)
+            template = rev_comp_string(template)
+        row["score"] = divergence(rep, seq)
+        if template:
+            row["score_template"] = divergence(template, seq)
 
     for i_e in range(len(left_edges)):
         lrid = left_edges_rep_id[i_e]
@@ -679,9 +689,7 @@ def handle_edge_repeat(
         table[lrid]["start"] = table[lrid]["end"] - new_offset
         table[lrid]["eval"] = -1.0
         subseq = abs_slice(table[lrid]["start"] - svs + 1, pe1)
-        table[lrid]["score"] = score_row(table[lrid]["representative"], subseq)
-        if template_sequence:
-            table[lrid]["score_template"] = score_row(template_sequence, subseq)
+        score_row(table[lrid], subseq)
         left_edges[i_e] = table[lrid]["start"]
 
         if (table[lrid]["end"] - table[lrid]["start"] + 1) >= (mean_rep_size / 2):
@@ -696,9 +704,7 @@ def handle_edge_repeat(
                 new_row["start"] = table[lrid]["start"] - best_new_start - 1
                 new_row["end"] = table[lrid]["start"] - 1
                 sub_l_new = abs_slice(new_row["start"] - svs + 1, new_row["end"] - svs + 1)
-                new_row["score"] = score_row(table[lrid]["representative"], sub_l_new)
-                if template_sequence:
-                    new_row["score_template"] = score_row(template_sequence, sub_l_new)
+                score_row(new_row, sub_l_new)
                 table.append(new_row)
                 left_edges[i_e] = new_row["start"]
 
@@ -717,21 +723,7 @@ def handle_edge_repeat(
         table[rrid]["end"] = table[rrid]["start"] + new_offset_r
         table[rrid]["eval"] = -1.0
         subseq_r = abs_slice(ps2, table[rrid]["end"] - svs + 1)
-        if strand_r == "+":
-            table[rrid]["score"] = score_row(table[rrid]["representative"], subseq_r)
-            if template_sequence:
-                table[rrid]["score_template"] = score_row(template_sequence, subseq_r)
-        else:
-            # R uses rev_comp_string(rep) for the minus strand score.
-            table[rrid]["score"] = (
-                _adist(rev_comp_string(table[rrid]["representative"]), subseq_r)
-                / len(table[rrid]["representative"]) * 100 if subseq_r else 0.0
-            )
-            if template_sequence:
-                table[rrid]["score_template"] = (
-                    _adist(rev_comp_string(template_sequence), subseq_r)
-                    / len(template_sequence) * 100 if subseq_r else 0.0
-                )
+        score_row(table[rrid], subseq_r)
         right_edges[i_e] = table[rrid]["end"]
 
         if (table[rrid]["end"] - table[rrid]["start"] + 1) >= (mean_rep_size / 2):
@@ -749,20 +741,7 @@ def handle_edge_repeat(
                 new_row["start"] = table[rrid]["end"] + 1
                 new_row["end"] = table[rrid]["end"] + best_new_end + 1
                 sub_r_new = abs_slice(new_row["start"] - svs + 1, new_row["end"] - svs + 1)
-                if strand_r == "+":
-                    new_row["score"] = score_row(table[rrid]["representative"], sub_r_new)
-                    if template_sequence:
-                        new_row["score_template"] = score_row(template_sequence, sub_r_new)
-                else:
-                    new_row["score"] = (
-                        _adist(rev_comp_string(table[rrid]["representative"]), sub_r_new)
-                        / len(table[rrid]["representative"]) * 100 if sub_r_new else 0.0
-                    )
-                    if template_sequence:
-                        new_row["score_template"] = (
-                            _adist(rev_comp_string(template_sequence), sub_r_new)
-                            / len(template_sequence) * 100 if sub_r_new else 0.0
-                        )
+                score_row(new_row, sub_r_new)
                 table.append(new_row)
                 right_edges[i_e] = new_row["end"]
 

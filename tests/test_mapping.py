@@ -80,3 +80,23 @@ def test_new_left_repeat_score_is_independent_of_chunk_offset():
         assert (left["start"] - offset, left["end"] - offset) == (10, 29)
         # The extra leading n and missing final t cost two edits in 20 bases.
         assert left["score"] == left["score_template"] == 10.0
+
+
+def test_minus_strand_edge_scores_use_reverse_complements():
+    rep = "acgttccggttgcatgcatt"
+    chunk = "n" * 10 + "aatgcatgcaaccggaacgt" * 3 + "n" * 10
+    rows = [
+        {
+            "seqID": "chr1", "arrayID": 1, "class": "test", "strand": "-",
+            "start": start, "end": start + 19, "width": 20,
+            "score": 0, "score_template": 0, "eval": 0, "representative": rep,
+        }
+        for start in (31, 51)
+    ]
+    result = mapping.handle_edge_repeat(rows, chunk, 0, template_sequence=rep + "a")
+    # The adjusted left repeat exactly matches the reverse-complemented template.
+    assert {r["start"]: (r["score"], r["score_template"]) for r in result} == {
+        10: (10.0, 2 / 21 * 100),
+        30: (5.0, 0.0),
+        51: (5.0, 2 / 21 * 100),
+    }
