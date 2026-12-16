@@ -14,6 +14,7 @@ Pipeline (per array):
 from __future__ import annotations
 
 import math
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -111,6 +112,9 @@ def map_nhmmer(
         log.run_external(
             "nhmmer",
             [nhmmer_exe, *NHMMER_ARGS, "--tblout", str(tbl_file), str(rep_file), str(seq_file)],
+            # Parallelise across arrays. Some nhmmer builds also initialise
+            # an independent OpenBLAS thread pool at startup.
+            env={**os.environ, "HMMER_NCPU": "0", "OPENBLAS_NUM_THREADS": "1"},
             capture_output=True,
             check=True,
         )

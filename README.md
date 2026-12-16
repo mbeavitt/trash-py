@@ -66,7 +66,9 @@ Currently the CLI aims to mirror the one in the original TRASH tool as closely
 as possible, to present a drag-and-drop replacement. trash-py adds a few options
 over upstream: `-q` to silence logs, `-p` to run the array-identification and
 repeat-mapping stages across multiple worker processes, and `--name` to control
-the output prefix.
+the output prefix. Each nhmmer subprocess runs with `HMMER_NCPU=0` and
+`OPENBLAS_NUM_THREADS=1` so parallelism comes from the TRASH workers.
+These settings apply only to nhmmer.
 
 ### HOR detection
 
