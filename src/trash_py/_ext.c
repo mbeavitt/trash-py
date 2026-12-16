@@ -824,13 +824,8 @@ static PyObject *window_compare_scores(PyObject *self, PyObject *args) {
 }
 
 // ---------------------------------------------------------------------------
-// HOR (higher-order repeat) detection — a byte-for-byte reimplementation of
-// the legacy `HOR.V3.3` binary (its source, `main.c`, was only ever a partial
-// draft that does not even compile).  We read the aligned FASTA exactly as the
-// binary did — including its quirks — so the emitted HOR table matches the
-// original tool byte-for-byte.  See docs/HOR_source_bugs.md for the quirks we
-// deliberately preserve (edge-close SNV undercount, and SNV carry-over across
-// non-similar-but-below-threshold pairs).
+// HOR (higher-order repeat) detection follows HOR.V3.3's diagonal walks.
+// See docs/HOR_source_bugs.md for differences in variant counting.
 // ---------------------------------------------------------------------------
 
 // A HOR sink: either buffers rows in memory (list mode, fp == NULL) or streams
@@ -882,10 +877,9 @@ static int hor_cond(int which, int i, int j, int split, int alicount) {
 static void hor_scan(HorSink *out, char **rows, const int *dir, long alilength,
                      int threshold, int cutoff, int i0, int j0, int di, int dj,
                      int cond, int para, int split, int alicount) {
-    int i = i0, j = j0, openHOR = 0, isSimilar = 0;
-    long snvcount = 0, snvBack = 0;
+    int i = i0, j = j0, openHOR = 0;
+    long snvcount = 0;
     while (hor_cond(cond, i, j, split, alicount)) {
-        snvBack = snvcount;
         const char *ri = rows[i];
         const char *rj = rows[j];
         // Count mismatches over a prefix first; if that already passes
@@ -899,17 +893,14 @@ static void hor_scan(HorSink *out, char **rows, const int *dir, long alilength,
         for (long k = 0; k < prefix; k++) snv += (ri[k] != rj[k]);
         if (snv <= threshold)
             for (long k = prefix; k < alilength; k++) snv += (ri[k] != rj[k]);
-        int pass = (snv <= threshold);
-        if (pass) snvcount += snv;
-        isSimilar = pass && (para ? (dir[i] == dir[j]) : (dir[i] != dir[j]));
-        if (isSimilar && openHOR == 0) {
-            openHOR = 1;
-        } else if (isSimilar && openHOR > 0) {
+        int direction_ok = para ? (dir[i] == dir[j]) : (dir[i] != dir[j]);
+        if (snv <= threshold && direction_ok) {
+            snvcount += snv;
             openHOR++;
-        } else if (!isSimilar && openHOR > 0) {
+        } else if (openHOR > 0) {
             if (openHOR >= cutoff) {
-                if (para) hor_emit(out, i - openHOR + 1, i, j - openHOR + 1, j, 1, snvBack);
-                else      hor_emit(out, i - openHOR + 1, i, j + 2, j + openHOR + 1, 2, snvBack);
+                if (para) hor_emit(out, i - openHOR + 1, i, j - openHOR + 1, j, 1, snvcount);
+                else      hor_emit(out, i - openHOR + 1, i, j + 2, j + openHOR + 1, 2, snvcount);
             }
             openHOR = 0;
             snvcount = 0;
@@ -917,13 +908,10 @@ static void hor_scan(HorSink *out, char **rows, const int *dir, long alilength,
         i += di;
         j += dj;
     }
-    // edge-close: run reached the diagonal boundary while still open. NOTE the
-    // reported total_variant (snvBack) is the value captured at the *top* of
-    // the final iteration, i.e. it omits the last matched pair's SNV — an
-    // off-by-one in the original we reproduce faithfully.
-    if (isSimilar && openHOR >= cutoff) {
-        if (para) hor_emit(out, i - openHOR + 1, i, j - openHOR + 1, j, 1, snvBack);
-        else      hor_emit(out, i - openHOR + 1, i, j + 2, j + openHOR + 1, 2, snvBack);
+    // At the boundary the accumulator includes the last matched pair.
+    if (openHOR > 0 && openHOR >= cutoff) {
+        if (para) hor_emit(out, i - openHOR + 1, i, j - openHOR + 1, j, 1, snvcount);
+        else      hor_emit(out, i - openHOR + 1, i, j + 2, j + openHOR + 1, 2, snvcount);
     }
 }
 
@@ -1084,7 +1072,7 @@ static PyMethodDef module_methods[] = {
         "find_hors",
         find_hors_impl,
         METH_VARARGS,
-        PyDoc_STR("Detect HORs in an aligned FASTA, byte-compatible with HOR.V3.3.")
+        PyDoc_STR("Detect HORs in an aligned FASTA.")
     },
     {
         "find_hors_stream",

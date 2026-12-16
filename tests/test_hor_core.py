@@ -1,8 +1,7 @@
 """Unit tests for the native HOR scanner (`_ext.find_hors`).
 
-Every expected value here was produced by running the reference `HOR.V3.3`
-binary on the same tiny alignment, so these lock the Python/C port to the
-original tool's behaviour — including its quirks (see docs/HOR_source_bugs.md).
+The scanner keeps the upstream block coordinates and sums differences
+only over the matched pairs, including the last pair at a boundary.
 """
 from __future__ import annotations
 
@@ -36,7 +35,7 @@ def test_method1_antiparallel_hor(tmp_path: Path) -> None:
     assert _ext.find_hors(aln, 1, 0, 3, 1) == [(1, 3, 4, 6, 2, 0)]
 
 
-def test_edge_close_undercounts_last_pair(tmp_path: Path) -> None:
+def test_edge_close_counts_last_pair(tmp_path: Path) -> None:
     # Three matching pairs (each 1 SNV) whose run reaches the array boundary.
     # The original closes the HOR at the edge using the SNV total captured
     # *before* the final pair — so total_variant is 2, not 3 (upstream bug).
@@ -44,7 +43,15 @@ def test_edge_close_undercounts_last_pair(tmp_path: Path) -> None:
         ("1_D1", "AAAA"), ("2_D1", "CCCC"), ("3_D1", "GGGG"),
         ("4_D1", "AAAT"), ("5_D1", "CCCT"), ("6_D1", "GGGT"),
     ])
-    assert _ext.find_hors(aln, 1, 2, 3, 1) == [(1, 3, 4, 6, 1, 2)]
+    assert _ext.find_hors(aln, 1, 2, 3, 1) == [(1, 3, 4, 6, 1, 3)]
+
+
+def test_direction_mismatch_before_run_contributes_no_snvs(tmp_path: Path) -> None:
+    aln = _write_aln(tmp_path / "rejected.fasta", [
+        ("1_D1", "AAAA"), ("2_D1", "CCCC"), ("3_D1", "GGGG"), ("4_D1", "TTTT"),
+        ("5_D2", "AAAT"), ("6_D1", "CCCC"), ("7_D1", "GGGG"), ("8_D1", "TTTT"),
+    ])
+    assert _ext.find_hors(aln, 4, 1, 3, 2) == [(2, 4, 6, 8, 1, 0)]
 
 
 def test_mid_close_counts_all_pairs(tmp_path: Path) -> None:

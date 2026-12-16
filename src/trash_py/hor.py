@@ -1,8 +1,7 @@
 """HOR (higher-order repeat) detection pipeline — Python port of `HORT.R`.
 
 This mirrors the upstream TRASH HOR module: it filters a repeat table to one
-class/sequence, aligns the repeats with MAFFT, runs the HOR scan (the native
-`_ext.find_hors`, a byte-for-byte reimplementation of the `HOR.V3.3` binary),
+class/sequence, aligns the repeats with MAFFT, runs the native HOR scan,
 then writes the annotated HOR table and per-repeat "repeats_with_hors" table.
 
 Two modes, exactly as upstream:
@@ -11,8 +10,7 @@ Two modes, exactly as upstream:
 * **method 2** (``horb``): repeats of one region vs another (``--ChrB``),
   split-and-compare.
 
-The HOR tables are reproduced byte-for-byte against the reference tool. See
-``docs/HOR_source_bugs.md`` for the upstream quirks we deliberately preserve.
+See ``docs/HOR_source_bugs.md`` for differences from the upstream tables.
 """
 from __future__ import annotations
 
@@ -232,6 +230,11 @@ def align_repeats(repeats: list[Repeat], out_dir: Path, name: str, threads: int 
 # Derived columns
 # --------------------------------------------------------------------------
 
+def _snv_per_kbp(total_variant, block_a_bp, block_b_bp):
+    """Normalise matched differences by the mean span of both blocks."""
+    return 2000.0 * total_variant / (block_a_bp + block_b_bp)
+
+
 def _stream_hors_to_csv(raw_path: Path, repeats: list[Repeat], out_path: Path,
                         both_blocks: bool, total: int, plot_cap: int = 0
                         ) -> "tuple[list[int], list[list]]":
@@ -244,9 +247,7 @@ def _stream_hors_to_csv(raw_path: Path, repeats: list[Repeat], out_path: Path,
     Also returns the per-repeat ``hors_formed_count`` (via an O(N) difference
     array) and a strided sample of annotated rows for plotting (≤ ~plot_cap).
 
-    NOTE: `SNV_per_kbp` divides by block A's size twice — reproducing an upstream
-    typo (`block.A.size.bp + block.A.size.bp`) instead of A + B. Kept byte-exact
-    against the batch path via `io_csv._format`."""
+    Divergence uses the mean length of the two blocks."""
     import numpy as np
 
     n_rep = len(repeats)
@@ -277,7 +278,7 @@ def _stream_hors_to_csv(raw_path: Path, repeats: list[Repeat], out_path: Path,
             bsu = ea - sa + 1
             ba = eabp - sabp + 1
             bb = ebbp - sbbp + 1
-            snvk = 1000.0 * tv / ba              # (ba+ba)/2 == ba; matches the batch path
+            snvk = _snv_per_kbp(tv, ba, bb)
 
             # hors_formed_count via difference array (each HOR marks a unit range)
             diff += np.bincount(sa - 1, minlength=n_rep + 1)
@@ -388,7 +389,7 @@ def run_hor_single(args: HorArgs, chrA: str, rng_tag: float = 0.0) -> None:
     log.detail(f"HORs identified: {total}")
     aligned.unlink(missing_ok=True)
 
-    if total <= 1:
+    if total == 0:
         log.detail("No HORs identified")
         raw.unlink(missing_ok=True)
         return
@@ -443,7 +444,7 @@ def run_hor_pair(args: HorArgs, chrA: str, chrB: str, classB: str,
     aligned.unlink(missing_ok=True)
 
     suffix = f"{args.hor_class}_{classB}_{chrA}_{chrB}_{genomeA}_{genomeB}"
-    if total <= 1:
+    if total == 0:
         log.detail("No HORs identified")
         raw.unlink(missing_ok=True)
         _write_summary(args.output_folder / f"summary_of_hors_{suffix}.csv",
@@ -463,7 +464,7 @@ def run_hor_pair(args: HorArgs, chrA: str, chrB: str, classB: str,
             combined, adjusted, counts, len(combined))
 
     a_in_b = sum(1 for c in counts[:split_after] if c > 0)
-    b_in_a = sum(1 for c in counts[split_after - 1:] if c > 0)
+    b_in_a = sum(1 for c in counts[split_after:] if c > 0)
     _write_summary(args.output_folder / f"summary_of_hors_{suffix}.csv",
                    genomeA, genomeB, chrA, chrB, args.hor_class, classB,
                    split_after, len(combined) - split_after, a_in_b, b_in_a)

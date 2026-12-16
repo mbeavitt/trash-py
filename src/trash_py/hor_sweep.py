@@ -28,6 +28,7 @@ from pathlib import Path
 
 from . import _log as log
 from . import _ext
+from .hor import _snv_per_kbp
 
 # Match hor_plot's "stained-glass" palette so the interactive view reads the same.
 _BG = "#0d0d12"
@@ -184,9 +185,10 @@ def _derive(sw: SweepData, snv: int):
     sabp = sw.starts[sa - 1]; eabp = sw.ends[ea - 1]
     sbbp = sw.starts[sb - 1]; ebbp = sw.ends[eb - 1]
     ba = eabp - sabp + 1
+    bb = ebbp - sbbp + 1
     xa = (sabp + eabp) / 2.0 / sw.unit_val
     yb = (sbbp + ebbp) / 2.0 / sw.unit_val
-    snv_kbp = 1000.0 * tv / ba
+    snv_kbp = _snv_per_kbp(tv, ba, bb)
     return xa, yb, snv_kbp
 
 
@@ -395,6 +397,7 @@ def write_sweep_npz(sw: SweepData, path: Path) -> Path:
     path = Path(path)
     np.savez_compressed(
         path,
+        matched_pair_totals=True,
         rep_start=sw.starts, rep_end=sw.ends, rep_width=sw.widths,
         pct=np.array(sw.thresholds, np.int16),
         pct_snv=sw.pct_snv.astype(np.int32),
@@ -449,8 +452,8 @@ class SweepDump:
     def records(self, pct: int) -> dict:
         """All HORs at threshold ``pct`` (%), with derived columns, as a dict of
         numpy arrays. Positions are in bp; centres also given in plot units (Mbp
-        by default). ``snv_per_kbp`` and block sizes use the exact upstream
-        formulas (SNV/kbp divides by block A size, matching the HOR table)."""
+        by default). ``snv_per_kbp`` and block sizes use the same formulas
+        as the HOR table, normalising by the mean length of both blocks."""
         np = self._np
         a, b = self._slice(pct)
         sa = self._sa[a:b].astype(np.int64); ea = self._ea[a:b].astype(np.int64)
@@ -466,7 +469,7 @@ class SweepDump:
             "block_A_size_bp": ba, "block_B_size_bp": bb,
             "direction": self._dir[a:b],           # 1 = tandem/parallel, 2 = inverted
             "total_variant": tv,
-            "snv_per_kbp": 1000.0 * tv / ba,
+            "snv_per_kbp": _snv_per_kbp(tv, ba, bb),
             "block_A_centre_mbp": (sabp + eabp) / 2.0 / u,
             "block_B_centre_mbp": (sbbp + ebbp) / 2.0 / u,
         }
@@ -539,7 +542,14 @@ class SweepDump:
 def load_sweep(path: Path) -> SweepDump:
     """Load a sweep ``.npz`` written by :func:`write_sweep_npz`."""
     import numpy as np
+    import warnings
     with np.load(Path(path)) as z:
+        if "matched_pair_totals" not in z:
+            warnings.warn(
+                "This sweep contains legacy variant counts. Rerun the HOR sweep "
+                "from the repeats table to correct the counts before using divergence.",
+                stacklevel=2,
+            )
         return SweepDump({k: z[k] for k in z.files})
 
 
