@@ -111,10 +111,10 @@ documented in [`docs/HOR_source_bugs.md`](docs/HOR_source_bugs.md).
 
 ![trash-py runtime and parallel speedup vs. process count](docs/images/runtime_plot.png)
 
-Benchmarked on the *A. thaliana* GCA_028009825.2 assembly (144 MB) on a
-32-core host. Increasing `-p` cuts wall-clock runtime from ~230 s at `-p 1`
-to ~59 s at `-p 16`. Speedup is sub-linear and flattens beyond 16 processes,
-so `-p 16` is a reasonable default on this class of host.
+Benchmarked v2.7.7 on the *A. thaliana* GCA_028009825.2 assembly (144 MB)
+on a host with 16 cores and 32 logical CPUs. Increasing `-p` cuts wall-clock
+runtime from ~148 s at `-p 1` to ~36 s at `-p 16`. Doubling to `-p 32` saves
+another ~4 s, so `-p 16` is a reasonable default on this class of host.
 
 ## How to cite
 
