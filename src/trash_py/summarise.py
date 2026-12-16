@@ -32,37 +32,28 @@ def summarise_arrays(
     aggregate columns (`repeats_number`, `median_repeat_width`,
     `median_score`), and drop arrays that ended up with zero repeats.
 
-    Note: matches an upstream R quirk where the lookup key is the array's
-    1-based row index rather than `array_num_ID`. After stage 8's
-    sort+renumber the two are equal in practice, so this is consistent
-    on real inputs but is the literal behaviour to match for parity.
+    IDs are assigned before filtering unclassified arrays, so they can
+    have gaps and need not match row positions.
     """
-    out = [dict(a) for a in arrays]
     by_array_id: dict[int, list[dict]] = {}
-    first_repeat_by_one_based: dict[int, dict] = {}
     for r in repeats:
-        key = int(r["arrayID"])
-        by_array_id.setdefault(key, []).append(r)
-        if key not in first_repeat_by_one_based:
-            first_repeat_by_one_based[key] = r
+        by_array_id.setdefault(int(r["arrayID"]), []).append(r)
 
-    for i, arr in enumerate(out):
-        anid = int(arr["array_num_ID"])
-        if anid in by_array_id:
-            lookup = first_repeat_by_one_based.get(i + 1)
-            if lookup is not None:
-                arr["representative"] = lookup["representative"]
-
-    for arr in out:
-        anid = int(arr["array_num_ID"])
-        bucket = by_array_id.get(anid, ())
+    out = []
+    for array in arrays:
+        bucket = by_array_id.get(int(array["array_num_ID"]))
+        if not bucket:
+            continue
+        arr = dict(array)
+        arr["representative"] = bucket[0]["representative"]
         widths = [int(r["width"]) for r in bucket]
         scores = [float(r["score"]) for r in bucket]
-        arr["repeats_number"] = len(widths)
-        arr["median_repeat_width"] = math.ceil(statistics.median(widths)) if widths else 0
-        arr["median_score"] = math.ceil(statistics.median(scores)) if scores else -1
+        arr["repeats_number"] = len(bucket)
+        arr["median_repeat_width"] = math.ceil(statistics.median(widths))
+        arr["median_score"] = math.ceil(statistics.median(scores))
+        out.append(arr)
 
-    return [a for a in out if a["repeats_number"] != 0]
+    return out
 
 
 def strip_repeats_columns(repeats: list[dict[str, Any]]) -> list[dict[str, Any]]:
