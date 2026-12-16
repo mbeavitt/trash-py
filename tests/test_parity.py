@@ -7,6 +7,7 @@ tolerance (see `compare.py`).
 """
 from __future__ import annotations
 
+import csv
 import subprocess
 import sys
 from pathlib import Path
@@ -88,6 +89,21 @@ def test_repeats_with_seq_matches(python_output: Path) -> None:
 def test_arrays_gff_matches(python_output: Path) -> None:
     ref, fname = _names("arrays.gff")
     _check(compare_gff(ref, python_output / fname))
+
+
+def test_array_gff_attributes_match_csv(python_output: Path) -> None:
+    # Upstream GFFs use shifted columns, so check the named CSV fields.
+    with (python_output / f"{SMALL_FASTA.name}_arrays.csv").open() as f:
+        arrays = list(csv.DictReader(f))
+    assert arrays
+    gff = python_output / f"{SMALL_FASTA.name}_arrays.gff"
+    for row, line in zip(arrays, gff.read_text().splitlines(), strict=True):
+        fields = line.split("\t")
+        assert (fields[0], fields[3], fields[4]) == (row["seqID"], row["start"], row["end"])
+        attrs = dict(item.split("=", 1) for item in fields[8].split(";"))
+        assert attrs["Name"] == row["class"]
+        assert attrs["Repeat_no"] == row["repeats_number"]
+        assert attrs["Repeat_median_width"] == row["median_repeat_width"]
 
 
 def test_repeats_gff_matches(python_output: Path) -> None:

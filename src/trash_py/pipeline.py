@@ -504,7 +504,7 @@ def run_pipeline(args: Any) -> None:
         output_dir / f"{fasta_name}_arrays.gff",
         seqid=3, source="TRASH", type_="Satellite_array",
         start=1, end=2, score=5,
-        attributes=[9, 10, 11],
+        attributes=[9, 11, 12],
         attribute_names=["Name=", "Repeat_no=", "Repeat_median_width="],
     )
 
