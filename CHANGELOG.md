@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.7] - 2026-12-16
+
+### Fixed
+
+- **Remove setuptools license warnings during installation.** The package
+  now declares MIT using an SPDX expression and includes both the project
+  and upstream license files in source distributions and wheels. Building
+  from source requires setuptools 77.0.3 or newer. Runtime behaviour and
+  output files are unchanged.
+
 ## [2.7.6] - 2026-12-16
 
 ### Changed
