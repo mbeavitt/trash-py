@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.6] - 2026-12-16
+
+### Changed
+
+- **Limit nhmmer to one thread per array.** Each nhmmer subprocess now runs
+  with `HMMER_NCPU=0` and `OPENBLAS_NUM_THREADS=1`. Use `-p` to distribute
+  arrays across TRASH workers. The parent environment is unchanged.
+- **Speed up overlap resolution in dense arrays.** A priority queue replaces
+  repeated scans of all remaining hits, reducing worst-case running time
+  from quadratic to O(n log n). Equal overlaps still resolve leftmost first.
+  All nine output files matched v2.7.5 byte for byte on four test inputs,
+  including the Col-CEN assembly and M82 chromosomes 1 and 2.
+
 ## [2.7.5] - 2026-09-30
 
 ### Fixed
