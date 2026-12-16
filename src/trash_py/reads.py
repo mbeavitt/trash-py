@@ -44,7 +44,7 @@ from .mapping import (
 )
 from .merge_windows import merge_windows
 from .pipeline import (
-    ARRAYS_PER_CHUNK,
+    _mapping_tasks,
     KMER,
     _map_array_worker,
     _worker_init,
@@ -294,32 +294,7 @@ def annotate_sequences(
     repeats_rows: list[dict] = []
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        by_seq: dict[str, list[dict]] = {}
-        for arr in classarrays:
-            by_seq.setdefault(arr["seqID"], []).append(arr)
-
-        map_tasks: list[tuple] = []
-        for seqID, arrs_in_seq in by_seq.items():
-            fasta_seq = fasta_by_seqID[seqID]
-            n = len(arrs_in_seq)
-            chunk_edges = list(range(0, n, ARRAYS_PER_CHUNK))
-            chunk_edges.append(n - 1)
-            for j in range(len(chunk_edges) - 1):
-                lo, hi = chunk_edges[j], chunk_edges[j + 1]
-                chunk = arrs_in_seq[lo:hi + 1]
-                first_start = int(chunk[0]["start"])
-                last_end = int(chunk[-1]["end"])
-                sequence_substring = fasta_seq[first_start - 1:last_end - 1]
-                adjust_start = first_start - 1
-                for arr in chunk:
-                    if arr["representative"] == "":
-                        continue
-                    a_start, a_end = int(arr["start"]), int(arr["end"])
-                    array_sequence = fasta_seq[a_start - 1:a_end]
-                    map_tasks.append((
-                        arr, seqID, array_sequence, sequence_substring,
-                        adjust_start, templates_by_name, tmpdir,
-                    ))
+        map_tasks = _mapping_tasks(classarrays, fasta_by_seqID, templates_by_name, tmpdir)
 
         if processes > 1 and map_tasks:
             with ProcessPoolExecutor(

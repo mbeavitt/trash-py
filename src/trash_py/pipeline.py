@@ -175,6 +175,47 @@ def _split_arrays_worker(
     return rows, log.pop_stats()
 
 
+def _mapping_tasks(
+    classarrays: list[dict], fasta_by_seqID: dict[str, str],
+    templates_by_name: dict[str, str], output_folder: str,
+) -> list[tuple[dict, str, str, str, int, dict, str]]:
+    by_seq: dict[str, list[dict]] = {}
+    for arr in classarrays:
+        by_seq.setdefault(arr["seqID"], []).append(arr)
+
+    map_tasks: list[tuple[dict, str, str, str, int, dict, str]] = []
+    for seqID, arrs_in_seq in by_seq.items():
+        fasta_seq = fasta_by_seqID[seqID]
+        # Share sequence context across the boundary, but schedule only
+        # the arrays in [lo, hi).
+        n = len(arrs_in_seq)
+        for lo in range(0, n, ARRAYS_PER_CHUNK):
+            hi = min(lo + ARRAYS_PER_CHUNK, n)
+            adjust_start = int(arrs_in_seq[lo]["start"]) - 1
+            last_end = int(arrs_in_seq[min(hi, n - 1)]["end"])
+            sequence_substring = fasta_seq[adjust_start:last_end - 1]
+
+            for i in range(lo, hi):
+                arr = arrs_in_seq[i]
+                if arr["representative"] == "":
+                    continue
+                a_start = int(arr["start"])
+                a_end = int(arr["end"])
+                array_sequence = fasta_seq[a_start - 1:a_end]
+                context, offset = sequence_substring, adjust_start
+                if i == lo and lo > 0:
+                    # The first array used to be mapped from both chunks.
+                    # Give it both flanks without shifting other tasks.
+                    offset = int(arrs_in_seq[i - 1]["start"]) - 1
+                    right = int(arrs_in_seq[min(i + 1, n - 1)]["end"])
+                    context = fasta_seq[offset:right]
+                map_tasks.append((
+                    arr, seqID, array_sequence, context,
+                    offset, templates_by_name, output_folder,
+                ))
+    return map_tasks
+
+
 def _map_array(task: tuple[dict, str, str, str, int, dict, str]) -> list[dict]:
     (arr, seqID, array_sequence, sequence_substring,
      adjust_start, templates_by_name, output_folder) = task
@@ -440,38 +481,7 @@ def run_pipeline(args: Any) -> None:
     fasta_by_seqID = {name: seq for name, seq in fasta}
     repeats_rows: list[dict] = []
 
-    by_seq: dict[str, list[dict]] = {}
-    for arr in classarrays:
-        by_seq.setdefault(arr["seqID"], []).append(arr)
-
-    map_tasks: list[tuple[dict, str, str, str, int, dict, str]] = []
-    for seqID, arrs_in_seq in by_seq.items():
-        fasta_seq = fasta_by_seqID[seqID]
-        # Match upstream chunking: chunk_edges = [0, 100, 200, ..., n-1]
-        # so the boundary array on each chunk is processed (and appended)
-        # twice. The downstream sort+dedup hides this from the output.
-        n = len(arrs_in_seq)
-        chunk_edges = list(range(0, n, ARRAYS_PER_CHUNK))
-        chunk_edges.append(n - 1)
-        for j in range(len(chunk_edges) - 1):
-            lo = chunk_edges[j]
-            hi = chunk_edges[j + 1]
-            chunk = arrs_in_seq[lo:hi + 1]
-            first_start = int(chunk[0]["start"])
-            last_end = int(chunk[-1]["end"])
-            sequence_substring = fasta_seq[first_start - 1:last_end - 1]
-            adjust_start = first_start - 1
-
-            for arr in chunk:
-                if arr["representative"] == "":
-                    continue
-                a_start = int(arr["start"])
-                a_end = int(arr["end"])
-                array_sequence = fasta_seq[a_start - 1:a_end]
-                map_tasks.append((
-                    arr, seqID, array_sequence, sequence_substring,
-                    adjust_start, templates_by_name, str(output_dir),
-                ))
+    map_tasks = _mapping_tasks(classarrays, fasta_by_seqID, templates_by_name, str(output_dir))
 
     if processes > 1 and map_tasks:
         log.announce_tool("nhmmer")

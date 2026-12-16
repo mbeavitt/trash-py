@@ -98,7 +98,6 @@ def map_nhmmer(
 
     `output_folder` is accepted for API compatibility; nhmmer's scratch
     files now live in a per-call `tempfile.TemporaryDirectory()` so that
-    boundary arrays (which the pipeline chunking processes twice) and
     concurrent workers cannot race on a shared `Array_{id}_*.fasta` path.
     """
     with tempfile.TemporaryDirectory() as tmp:
