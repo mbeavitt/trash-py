@@ -50,7 +50,9 @@ def summarise_arrays(
         scores = [float(r["score"]) for r in bucket]
         arr["repeats_number"] = len(bucket)
         arr["median_repeat_width"] = math.ceil(statistics.median(widths))
-        arr["median_score"] = math.ceil(statistics.median(scores))
+        # Discard percentage roundoff at the same precision used for CSV scores.
+        median_score = statistics.median(scores)
+        arr["median_score"] = math.ceil(float(f"{median_score:.15g}"))
         out.append(arr)
 
     return out
