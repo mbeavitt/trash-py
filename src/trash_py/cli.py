@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import __version__
 from . import _log as log
-from .pipeline import output_stem, run_pipeline
+from .pipeline import run_pipeline
 from .hor_cli import (
     add_hor_arguments,
     build_hor_parser,
@@ -111,13 +111,12 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         return 2
     args.output.mkdir(parents=True, exist_ok=True)
-    run_pipeline(args)
+    repeats_with_seq = run_pipeline(args)
 
     # "Run and done": optionally detect HORs on the table we just produced.
     if hor_requested(args):
-        repeats_with_seq = args.output / f"{output_stem(args)}_repeats_with_seq.csv"
-        if not repeats_with_seq.exists():
-            print(f"cannot run HOR: {repeats_with_seq} not found", file=sys.stderr)
+        if repeats_with_seq is None:
+            print("cannot run HOR: no repeats found in this run", file=sys.stderr)
             return 1
         return run_hor_after_pipeline(args, repeats_with_seq)
     return 0

@@ -278,8 +278,10 @@ def output_stem(args: Any) -> str:
     return getattr(args, "name", None) or Path(args.fasta).name
 
 
-def run_pipeline(args: Any) -> None:
-    """Drive the pipeline. `args` must expose `.fasta`, `.output`,
+def run_pipeline(args: Any) -> Path | None:
+    """Return the current repeats table path, or None if no repeats were found.
+
+    `args` must expose `.fasta`, `.output`,
     `.max_rep_size`, `.min_rep_size`, and (optionally) `.templates`,
     `.processes`, `.name`.
     """
@@ -298,7 +300,6 @@ def run_pipeline(args: Any) -> None:
     fasta = read_fasta_and_list(Path(args.fasta))
     if not fasta:
         log.warn(f"empty fasta: {args.fasta}")
-        return
     log.info()
     _log_genome_summary(fasta)
 
@@ -455,12 +456,6 @@ def run_pipeline(args: Any) -> None:
         rows=_rows_for_write(no_repeats),
     )
 
-    if not classarrays:
-        log.section("done")
-        log.detail("no classifiable arrays — nothing to map")
-        log.detail(f"total elapsed: {log.format_elapsed(log.elapsed_since_start())}")
-        return
-
     # Per-array repeat mapping with overlap/gap cleanup, rescore, and
     # edge-repeat refinement.
     log.section("mapping repeats")
@@ -519,8 +514,9 @@ def run_pipeline(args: Any) -> None:
     )
 
     repeats_with_seq = append_sequence_column(repeats_final, fasta_by_seqID)
+    repeats_path = output_dir / f"{fasta_name}_repeats_with_seq.csv"
     write_csv_r_style(
-        output_dir / f"{fasta_name}_repeats_with_seq.csv",
+        repeats_path,
         columns=REPEATS_WITH_SEQ_COLUMNS,
         rows=[[r[c] for c in REPEATS_WITH_SEQ_COLUMNS] for r in repeats_with_seq],
     )
@@ -535,7 +531,7 @@ def run_pipeline(args: Any) -> None:
         f"{fasta_name}_arrays.gff",
         f"{fasta_name}_repeats.csv",
         f"{fasta_name}_repeats.gff",
-        f"{fasta_name}_repeats_with_seq.csv",
+        repeats_path.name,
     ]
     written = [f for f in expected if (output_dir / f).exists()]
     for f in written:
@@ -545,3 +541,4 @@ def run_pipeline(args: Any) -> None:
 
     log.info()
     log.info(f"done in {log.format_elapsed(log.elapsed_since_start())}")
+    return repeats_path if repeats_with_seq else None
