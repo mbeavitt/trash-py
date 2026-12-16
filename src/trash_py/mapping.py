@@ -13,6 +13,7 @@ Pipeline (per array):
 """
 from __future__ import annotations
 
+import heapq
 import math
 import os
 import shutil
@@ -199,26 +200,6 @@ def map_repeats(
     return map_default(representative, array_sequence, seqID, arrayID, start_offset)
 
 
-def _argmax_first(values: list[float]) -> int:
-    best_idx = -1
-    best_val = -math.inf
-    for i, v in enumerate(values):
-        if v > best_val:
-            best_val = v
-            best_idx = i
-    return best_idx
-
-
-def _argmin_first(values: list[float]) -> int:
-    best_idx = -1
-    best_val = math.inf
-    for i, v in enumerate(values):
-        if v < best_val:
-            best_val = v
-            best_idx = i
-    return best_idx
-
-
 def handle_overlaps(rows: list[RepeatRow], overlap_threshold: float = 0.1) -> list[RepeatRow]:
     """Port `src/repeats/handle_overlaps.R`.
 
@@ -237,49 +218,57 @@ def handle_overlaps(rows: list[RepeatRow], overlap_threshold: float = 0.1) -> li
         r["score"] = float(r["score"])
         r["eval"] = float(r["eval"])
 
-    def recompute_overlap():
-        for idx in range(len(table) - 1):
-            ov = table[idx]["end"] - table[idx + 1]["start"] + 1
-            table[idx]["overlap_with_next"] = max(ov, 0)
-        table[-1]["overlap_with_next"] = 0
+    # Stable indices break equal overlaps leftmost first, as in R's
+    # which.max. Link surviving neighbours so a deletion only introduces
+    # one new pair. Each pair is queued at most once, for O(n log n) work.
+    n = len(table)
+    prev = list(range(-1, n - 1))
+    following = list(range(1, n + 1))
+    pending: list[tuple[int, int, int]] = []
 
-    recompute_overlap()
+    def queue_pair(i: int) -> None:
+        j = following[i]
+        if j == n:
+            return
+        overlap = table[i]["end"] - table[j]["start"] + 1
+        if overlap > 0:
+            heapq.heappush(pending, (-overlap, i, j))
 
-    while sum(r["overlap_with_next"] for r in table) > 0:
-        i = _argmax_first([r["overlap_with_next"] for r in table])
-        overlap = table[i]["overlap_with_next"]
-        min_width = min(table[i]["width"], table[i + 1]["width"])
-        overlap_fraction = overlap / min_width
-        if overlap_fraction >= overlap_threshold:
-            if -1 in (table[i]["eval"], table[i + 1]["eval"]):
-                # Default-matcher path: eval is -1 sentinel; R drops lower
-                # score via `which.min` — ties resolve to the earlier row.
-                drop = i if table[i]["score"] <= table[i + 1]["score"] else i + 1
-                table.pop(drop)
+    for i in range(n - 1):
+        queue_pair(i)
+
+    while pending:
+        negative_overlap, i, j = heapq.heappop(pending)
+        if following[i] != j:  # One of the two hits has since been removed.
+            continue
+        left, right = table[i], table[j]
+        overlap = -negative_overlap
+        if overlap / min(left["width"], right["width"]) >= overlap_threshold:
+            # Drop the lower score for the default matcher or the higher
+            # E-value for nhmmer. Both comparisons drop the first tie.
+            if -1 in (left["eval"], right["eval"]):
+                drop = i if left["score"] <= right["score"] else j
             else:
-                # nhmmer path: higher eval is worse; `which.max` picks the
-                # earlier row on tie.
-                drop = i if table[i]["eval"] >= table[i + 1]["eval"] else i + 1
-                table.pop(drop)
+                drop = i if left["eval"] >= right["eval"] else j
+
+            before, after = prev[drop], following[drop]
+            following[drop] = -1
+            if after < n:
+                prev[after] = before
+            if before >= 0:
+                following[before] = after
+                queue_pair(before)
         else:
-            table[i + 1]["start"] += overlap // 2
-            table[i + 1]["score"] = 0.0
-            table[i + 1]["eval"] = -1.0
-            table[i]["end"] -= -(-overlap // 2)  # ceil
-            table[i]["score"] = 0.0
-            table[i]["eval"] = -1.0
-
-        for r in table:
-            r["overlap_with_next"] = 0
-        if len(table) > 1:
-            recompute_overlap()
-
-    for r in table:
-        r.pop("overlap_with_next", None)
+            # Only the inward endpoints move. The two outer overlaps and
+            # the original widths used for thresholding stay unchanged.
+            right["start"] += overlap // 2
+            left["end"] -= (overlap + 1) // 2
+            left["score"] = right["score"] = 0.0
+            left["eval"] = right["eval"] = -1.0
 
     return [
         {k: r[k] for k in ("seqID", "arrayID", "start", "end", "strand", "score", "eval", "width", "class")}
-        for r in table
+        for i, r in enumerate(table) if following[i] != -1
     ]
 
 
