@@ -109,7 +109,7 @@ documented in [`docs/HOR_source_bugs.md`](docs/HOR_source_bugs.md).
 
 ## Benchmarks
 
-![trash-py runtime and parallel speedup vs. process count](docs/images/runtime_plot.png)
+![trash-py runtime and parallel speedup vs. process count](docs/images/runtime_plot_colcen.png)
 
 Benchmarked v2.7.7 on the *A. thaliana* [Col-CEN v1.2](tests/data/Col-CEN_v1.2.fasta.gz) assembly (132.08 Mbp)
 on a host with 16 cores and 32 logical CPUs. Increasing `-p` cuts wall-clock
