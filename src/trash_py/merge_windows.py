@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .window_score import window_starts
+
 
 @dataclass
 class Region:
@@ -18,9 +20,7 @@ def merge_windows(scores: list[float], window_size: int, sequence_full_length: i
         return []
 
     n = sequence_full_length
-    starts = list(range(1, max(n - window_size + 1, 2), window_size))
-    if len(starts) > 1 and n - starts[-1] < window_size / 2:
-        starts.pop()
+    starts = window_starts(n, window_size)
     # Each window's region extends 2 * window_size from its start, capped at n;
     # the final region always ends at n.
     ends = [min(s + 2 * window_size - 1, n) for s in starts]
