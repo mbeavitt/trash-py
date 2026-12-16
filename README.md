@@ -17,6 +17,13 @@ The upstream MIT license is reproduced in
 satisfy its notice-preservation clause.
 
 ## What's different?
+
+Version 3.0.0 corrects errors in repeat detection, divergence scores and HOR
+counts. Results can differ from earlier versions and upstream TRASH.
+See the [release notes](CHANGELOG.md#300---2026-12-16) before combining results
+across versions. To reproduce a v2.7.7 analysis, use the
+[v2.7.7 tag](https://github.com/mbeavitt/trash-py/releases/tag/v2.7.7).
+
 trash-py aims to build on the substantial work done in developing the original
 TRASH repeat annotation pipeline by adopting a more flexible (and performant)
 Python/C runner/libs framework. A library of reusable functions is exposed which

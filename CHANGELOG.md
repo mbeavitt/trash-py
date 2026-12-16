@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-16
+
+### Changed
+
+- **Repeat and HOR results can differ from v2.x and upstream TRASH.** The
+  CLI is unchanged. For comparable results, rerun from FASTA with v3.0.0.
+  To reproduce an earlier analysis, use the original version.
+- On *A. thaliana* Col-CEN v1.2 with default repeat settings, v2.7.7 reported
+  87,981 repeats in 1,556 arrays, including 53 duplicate repeat rows.
+  v3.0.0 reports 87,929 repeats in 1,557 arrays with no duplicate rows.
+  Both versions report 65,404 repeats in class `178_1`.
+
+### Fixed
+
+- Include the final k-mer and every complete scoring window. Map each array
+  once at chunk boundaries and preserve distinct IDs for duplicate FASTA headers.
+- Correct left-edge coordinates and negative-strand divergence scores.
+  Match array representatives by ID, round median scores correctly and
+  export the repeat count and median width in the correct GFF fields.
+- Count variants across matched HOR pairs, including the final pair, and
+  use the mean length of both blocks for `SNV_per_kbp`. Correct region B
+  boundaries and retain single HOR hits. Rebuild saved sweeps from the
+  repeats table to update variant counts.
+- Refresh output tables on empty runs and prevent inline HOR detection
+  from using a previous run's repeats.
+
 ## [2.7.7] - 2026-12-16
 
 ### Fixed
