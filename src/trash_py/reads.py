@@ -36,6 +36,7 @@ from typing import Optional
 from . import _log as log
 from .arrays import ArrayRow, split_and_check_arrays
 from .classify import classify_arrays
+from .io_fasta import unique_sequence_names
 from .mapping import (
     clean_overlaps,
     handle_edge_repeat,
@@ -203,21 +204,7 @@ def annotate_sequences(
 
     _require_external_tools()
 
-    # Disambiguate duplicate sequence names (mirrors pipeline.run_pipeline)
-    names = [n for n, _ in sequences]
-    if len(names) != len(set(names)):
-        counts: dict[str, int] = {}
-        for n in names:
-            counts[n] = counts.get(n, 0) + 1
-        next_idx: dict[str, int] = {n: 1 for n, c in counts.items() if c > 1}
-        deduped: list[tuple[str, str]] = []
-        for name, seq in sequences:
-            if counts[name] > 1:
-                deduped.append((f"{name}{next_idx[name]}", seq))
-                next_idx[name] += 1
-            else:
-                deduped.append((name, seq))
-        sequences = deduped
+    sequences = unique_sequence_names(sequences)
 
     template_names = {n for n, _ in (templates or [])}
     templates_by_name: dict[str, str] = dict(templates or [])

@@ -77,7 +77,11 @@ def test_annotate_sequences_deduplicates_names():
     seqs = [("dup", "ACGT" * 150), ("dup", "TTGC" * 150)]
     results = annotate_sequences(seqs)
     assert len(results) == 2
+    assert [r.name for r in results] == ["dup1", "dup2"]
     assert all(isinstance(r, SequenceAnnotation) for r in results)
+
+    results = annotate_sequences(seqs + [("dup1", "GCAA" * 150)])
+    assert [r.name for r in results] == ["dup2", "dup3", "dup1"]
 
 
 # ── top-level package re-exports ─────────────────────────────────────────────

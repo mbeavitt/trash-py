@@ -12,7 +12,7 @@ from . import __version__
 from .arrays import ArrayRow, split_and_check_arrays
 from .classify import classify_arrays
 from .io_csv import write_csv_r_style
-from .io_fasta import read_fasta_and_list
+from .io_fasta import read_fasta_and_list, unique_sequence_names
 from .io_gff import export_gff
 from .mapping import (
     clean_overlaps,
@@ -302,21 +302,7 @@ def run_pipeline(args: Any) -> None:
     log.info()
     _log_genome_summary(fasta)
 
-    names = [name for name, _ in fasta]
-    if len(names) != len(set(names)):
-        counts: dict[str, int] = {}
-        for n in names:
-            counts[n] = counts.get(n, 0) + 1
-        next_idx: dict[str, int] = {n: 1 for n, c in counts.items() if c > 1}
-        renamed: list[tuple[str, str]] = []
-        for name, seq in fasta:
-            if counts[name] > 1:
-                new = f"{name}{next_idx[name]}"
-                next_idx[name] += 1
-                renamed.append((new, seq))
-            else:
-                renamed.append((name, seq))
-        fasta = renamed
+    fasta = unique_sequence_names(fasta)
 
     # Per-sequence kmer window scoring. A sequence shorter than one window
     # cannot host a scored tandem array, so it is skipped (empty scores -> zero

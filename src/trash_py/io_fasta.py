@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import gzip
 import io
+from collections import Counter
 from pathlib import Path
 
 GZIP_MAGIC = b"\x1f\x8b"
@@ -48,3 +49,24 @@ def read_fasta_and_list(path: Path) -> list[tuple[str, str]]:
     if name is not None:
         records.append((name, "".join(chunks).lower()))
     return records
+
+
+def unique_sequence_names(records: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Suffix duplicate names without taking an original or previously assigned ID."""
+    counts = Counter(name for name, _ in records)
+    if len(counts) == len(records):
+        return records
+
+    reserved = set(counts)
+    next_suffix = {name: 1 for name, count in counts.items() if count > 1}
+    renamed = []
+    for name, seq in records:
+        if name in next_suffix:
+            suffix = next_suffix[name]
+            while f"{name}{suffix}" in reserved:
+                suffix += 1
+            next_suffix[name] = suffix + 1
+            name = f"{name}{suffix}"
+            reserved.add(name)
+        renamed.append((name, seq))
+    return renamed
